@@ -11,6 +11,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Organizar arquivos
+        run: |
+          mkdir -p app/src/main/java/com/urbannight/game app/src/main/assets
+          [ -f AndroidManifest.xml ] && mv AndroidManifest.xml app/src/main/AndroidManifest.xml
+          [ -f MainActivity.java ] && mv MainActivity.java app/src/main/java/com/urbannight/game/MainActivity.java
+          [ -f index.html ] && mv index.html app/src/main/assets/index.html
+          [ -f app-build.gradle ] && mv app-build.gradle app/build.gradle
+          ls -R app
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
