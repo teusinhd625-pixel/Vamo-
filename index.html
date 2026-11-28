@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Urban Night 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d14;font-family:Arial,sans-serif;touch-action:none}
+#game{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;color:#fff}
+#brand{position:absolute;top:16px;left:18px;font-weight:900;letter-spacing:2px;font-size:13px;text-shadow:0 2px 8px #000}
+#help{position:absolute;top:16px;right:18px;text-align:right;font-size:11px;line-height:1.5;color:#d4e0ea;text-shadow:0 2px 8px #000}
+#status{position:absolute;left:50%;top:16px;transform:translateX(-50%);font-size:11px;letter-spacing:1px;color:#cfe5ff;text-shadow:0 2px 8px #000}
+#mobile{display:none;position:absolute;inset:auto 0 20px 0;height:150px;pointer-events:none}
+#stick{position:absolute;left:24px;bottom:12px;width:112px;height:112px;border:2px solid #ffffff55;border-radius:50%;background:#17233188;pointer-events:auto}
+#nub{position:absolute;left:34px;top:34px;width:40px;height:40px;border-radius:50%;background:#d9e8f5aa;border:1px solid #fff}
+#actions{position:absolute;right:22px;bottom:20px;display:flex;gap:12px;pointer-events:auto}
+.action{width:64px;height:64px;border-radius:50%;border:1px solid #ffffff88;background:#142638bb;color:white;font-weight:bold;font-size:12px}
+#tip{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);font-size:10px;color:#d6e0e8aa;white-space:nowrap}
+@media(pointer:coarse){#mobile{display:block}#help{display:none}#tip{bottom:174px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="brand">URBAN NIGHT <span style="color:#64baff">3D</span></div>
+ <div id="status">EXPLORAÇÃO LIVRE • CIDADE À NOITE</div>
+ <div id="help">W A S D — MOVER<br>SHIFT — CORRER<br>ESPAÇO — PULAR<br>MOUSE — GIRAR CÂMERA</div>
+ <div id="mobile">
+  <div id="stick"><div id="nub"></div></div>
+  <div id="actions"><button class="action" id="run">CORRER</button><button class="action" id="jump">PULAR</button></div>
+ </div>
+ <div id="tip">Explore a cidade • Arraste para olhar ao redor</div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const canvas=document.querySelector('#game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x718091);
+scene.fog=new THREE.FogExp2(0x65717e,0.0085);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,350);
+const hemi=new THREE.HemisphereLight(0xb8d4f0,0x252a31,1.35);scene.add(hemi);
+const moon=new THREE.DirectionalLight(0xc8dcff,2.2);moon.position.set(-25,45,18);moon.castShadow=true;moon.shadow.mapSize.set(2048,2048);moon.shadow.camera.left=-65;moon.shadow.camera.right=65;moon.shadow.camera.top=65;moon.shadow.camera.bottom=-65;scene.add(moon);
+const warm=new THREE.PointLight(0xffc17c,65,35);warm.position.set(-8,7,3);scene.add(warm);
+const mat=(color,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const asphalt=mat(0x20252b),concrete=mat(0x555b60),dark=mat(0x11151a),shirt=mat(0x343b3c),pants=mat(0x17191c),skin=mat(0xd39b7b),mask=mat(0x101216),shoe=mat(0x292d31),glass=mat(0x182b3a,.28,.35);
+function box(w,h,d,m,x,y,z,parent=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function cylinder(rt,rb,h,m,x,y,z,parent=scene){const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,12),m);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
+// City ground and road
+box(180,.5,180,asphalt,0,-.35,0);
+box(13,.08,150,mat(0x30343a),0,-.05,0);
+for(let x of [-6.25,6.25]) box(.13,.025,150,mat(0xd5d7d2),x,.02,0);
+for(let z=-70;z<75;z+=9) box(.13,.02,4,mat(0xbfc4c5),0,.025,z);
+// pavements and tactile strip
+for(let x of [-10,10]){box(6,.22,150,concrete,x,.02,0);for(let z=-70;z<75;z+=3)box(5.8,.012,.035,mat(0x747a7e),x,.14,z)}
+for(let x of [-10.7,10.7]){box(.65,.025,150,mat(0x8a806e),x,.15,0);}
+// Buildings on both sides
+const winMats=[mat(0x233b4b,.3,.4),mat(0x344b5a,.3,.35),mat(0x172d3b,.25,.4)];
+function building(x,z,w,d,h,seed){
+ const base=box(w,h,d,mat(seed%2?0x555b61:0x444c54),x,h/2-.1,z);
+ // facade grids of windows facing street
+ const cols=Math.max(2,Math.floor(w/2.3)), rows=Math.max(2,Math.floor(h/2.4));
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+  let wx=x-w/2+(c+.5)*w/cols, wy=1.1+r*(h-1.4)/rows;
+  let lit=((r*7+c*3+seed*11)%9)<3;
+  const wm=lit?mat((r+c)%3===0?0xffd79b:0xb9d9ef,.25,.1):winMats[(r+c)%3];
+  box(w/cols*.58,Math.min(1.35,(h-2)/rows*.58),.06,wm,wx,wy,z-d/2-.045);
+  box(.045,Math.min(1.5,(h-1)/rows*.7),.08,mat(0x353c43),wx,wy,z-d/2-.08);
+ }
+ // side windows
+ for(let r=0;r<rows;r++)for(let c=0;c<Math.max(2,Math.floor(d/3));c++){
+  let wz=z-d/2+(c+.5)*d/Math.max(2,Math.floor(d/3));
+  box(.06,1,.85,winMats[(r+c)%3],x-w/2-.04,1.3+r*(h-1.6)/rows,wz);
+ }
+ // roof ledge
+ box(w+.35,.25,d+.35,mat(0x343b42),x,h-.12,z);
+}
+building(-18,-24,12,13,28,2);building(-19,4,13,14,38,4);building(-18,32,12,13,24,7);building(-19,59,13,14,34,8);
+building(18,-25,12,14,32,5);building(19,3,14,15,24,9);building(18,32,12,14,42,3);building(19,60,13,14,30,6);
+// distant skyline
+for(let i=0;i<14;i++){let x=(i%2?1:-1)*(28+(i%4)*7),z=-45+Math.floor(i/2)*15,w=8+(i%3)*3,h=22+(i*13%30);box(w,h,9,mat(0x454f5b),x,h/2-.2,z)}
+// street lamps
+for(let z=-60;z<70;z+=22)for(let side of [-1,1]){
+ let x=side*8.1;cylinder(.09,.13,5,mat(0x252a30),x,2.5,z);
+ let arm=box(.12,.12,2,mat(0x252a30),x-side*.85,5,z);arm.rotation.z=side*.08;
+ const lamp=new THREE.PointLight(0xffd8a1,28,16);lamp.position.set(x-side*1.3,4.8,z);scene.add(lamp);
+ box(.55,.15,.55,mat(0xffdca5,.3),x-side*1.3,4.85,z);
+}
+// street props, parked cars
+function car(x,z,color){
+ const c=new THREE.Group();scene.add(c);
+ box(2.1,.7,4,mat(color,.35,.25),0,.65,0,c);box(1.7,.7,1.9,glass,0,1.25,-.15,c);
+ for(let sx of [-1,1])for(let sz of [-1.35,1.35]){let wh=cylinder(.36,.36,.2,mat(0x08090b),sx,.38,sz,c);wh.rotation.z=Math.PI/2}
+ for(let sx of [-.65,.65])box(.35,.18,.05,mat(0xffe5bd),sx,.72,2.02,c);
+ c.position.set(x,0,z);
+}
+car(-4,-16,0x702d2c);car(3,-20,0x273b50);car(4,27,0x34383d);
+// Character group
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Group();player.add(body);
+const torso=box(1.05,1.15,.48,shirt,0,2.05,0,body);
+const neck=cylinder(.19,.2,.24,skin,0,2.72,0,body);
+const head=new THREE.Group();head.position.set(0,3.05,0);body.add(head);
+const skull=new THREE.Mesh(new THREE.SphereGeometry(.39,24,20),skin);skull.scale.set(.9,1.12,.88);skull.position.y=.05;skull.castShadow=true;head.add(skull);
+const hood=new THREE.Mesh(new THREE.SphereGeometry(.405,24,20,0,Math.PI*2,0,Math.PI*.62),mask);hood.scale.set(1,1.15,1);hood.position.y=.1;head.add(hood);
+// face covering lower face; eyes visible
+const faceCover=box(.62,.42,.12,mask,0,-.12,.34,head);
+for(let x of [-.15,.15]){let eye=box(.085,.045,.035,mat(0xe2d6ca),x,.13,.36,head)}
+// hair cap / back of head
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.4,18,12,0,Math.PI*2,0,Math.PI*.48),mat(0x17191d));hair.scale.set(1,1.1,1);hair.position.y=.17;head.add(hair);
+const arms=[],legs=[];
+for(let s of [-1,1]){
+ const arm=new THREE.Group();arm.position.set(s*.67,2.48,0);body.add(arm);arms.push(arm);
+ let upper=cylinder(.19,.23,.75,shirt,0,-.34,0,arm);upper.rotation.z=s*-.08;
+ let fore=cylinder(.14,.18,.7,skin,0,-1.02,0,arm);fore.rotation.z=s*-.04;
+ let hand=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),skin);hand.position.set(0,-1.4,.02);arm.add(hand);
+ const leg=new THREE.Group();leg.position.set(s*.29,1.48,0);body.add(leg);legs.push(leg);
+ box(.38,.95,.4,pants,0,-.48,0,leg);
+ box(.42,.22,.65,shoe,0,-1.02,.12,leg);
+}
+player.position.set(0,0,9);
+let yaw=0,pitch=.12,velY=0,onGround=true,walkT=0;
+const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.code]=false);
+let dragging=false,lastX=0,lastY=0;
+canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointerup',()=>dragging=false);
+canvas.addEventListener('pointermove',e=>{if(!dragging)return;let dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;yaw-=dx*.004;pitch=THREE.MathUtils.clamp(pitch+dy*.003,-.25,.65)});
+let joy={x:0,y:0},stick=document.querySelector('#stick'),nub=document.querySelector('#nub'),joyOn=false;
+stick.addEventListener('pointerdown',e=>{joyOn=true;stick.setPointerCapture(e.pointerId);moveJoy(e)});
+stick.addEventListener('pointermove',e=>{if(joyOn)moveJoy(e)});
+stick.addEventListener('pointerup',()=>{joyOn=false;joy.x=joy.y=0;nub.style.transform='translate(0,0)'});
+function moveJoy(e){let r=stick.getBoundingClientRect(),x=e.clientX-(r.left+r.width/2),y=e.clientY-(r.top+r.height/2),m=Math.hypot(x,y),k=Math.min(1,42/(m||1));joy.x=x*k/42;joy.y=y*k/42;nub.style.transform=`translate(${joy.x*36}px,${joy.y*36}px)`}
+let mobileRun=false;document.querySelector('#run').addEventListener('pointerdown',()=>mobileRun=true);document.querySelector('#run').addEventListener('pointerup',()=>mobileRun=false);
+function jump(){if(onGround){velY=7.4;onGround=false}}
+document.querySelector('#jump').addEventListener('pointerdown',jump);
+function lerpAng(a,b,t){let d=((b-a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;return a+d*t}
+function update(dt){
+ let f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joy.y;
+ let r=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
+ if(keys.Space)jump();
+ let running=keys.ShiftLeft||keys.ShiftRight||mobileRun;
+ let speed=running?8.2:4.6;
+ let len=Math.hypot(f,r);if(len>1){f/=len;r/=len}
+ let forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+ let move=forward.multiplyScalar(f).add(right.multiplyScalar(r));
+ player.position.addScaledVector(move,speed*dt);
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-7.1,7.1);
+ player.position.z=THREE.MathUtils.clamp(player.position.z,-70,70);
+ velY-=18*dt;player.position.y+=velY*dt;if(player.position.y<=0){player.position.y=0;velY=0;onGround=true}
+ let moving=len>.08;
+ if(moving){let target=Math.atan2(-move.x,-move.z);player.rotation.y=lerpAng(player.rotation.y,target,.18);walkT+=dt*(running?13:8)}
+ else walkT+=dt*1.2;
+ let swing=moving?Math.sin(walkT)*.55:0;
+ arms[0].rotation.x=swing;arms[1].rotation.x=-swing;legs[0].rotation.x=-swing;legs[1].rotation.x=swing;
+ body.position.y=moving&&onGround?Math.abs(Math.sin(walkT*2))*.035:0;
+ // third-person camera
+ const target=new THREE.Vector3(player.position.x,player.position.y+2.35,player.position.z);
+ const dist=7.3, horiz=Math.cos(pitch)*dist;
+ const desired=new THREE.Vector3(target.x+Math.sin(yaw)*horiz,target.y+2.0+Math.sin(pitch)*dist,target.z+Math.cos(yaw)*horiz);
+ camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(target);
+}
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);update(dt);renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2))});
+</script>
+</body></html>

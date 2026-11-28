@@ -1,0 +1,37 @@
+name: Build Urban Night 3D APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Organizar arquivos
+        run: |
+          mkdir -p app/src/main/java/com/urbannight/game app/src/main/assets
+          [ -f AndroidManifest.xml ] && mv AndroidManifest.xml app/src/main/AndroidManifest.xml
+          [ -f MainActivity.java ] && mv MainActivity.java app/src/main/java/com/urbannight/game/MainActivity.java
+          [ -f index.html ] && mv index.html app/src/main/assets/index.html
+          [ -f app-build.gradle ] && mv app-build.gradle app/build.gradle
+          ls -R app
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: UrbanNight3D-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
